@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<title>Media Downloader</title>
+<style>
+body {
+  background-image: url('https://i0.wp.com/www.kridha.net/wp-content/uploads/2020/07/Light-Orange-Cream-Background-Abstract-1.png?fit=8006%2C4506&ssl=1');
+  background-size: cover;
+  font-family: Arial, sans-serif;
+  padding:20px; margin:0; display:flex; flex-direction:column; align-items:center;
+}
+h1{color:#333;margin-bottom:20px;}
+#url{width:80%;padding:8px;border-radius:5px;border:1px solid #ccc;margin-bottom:10px;}
+#network-buttons{margin-top:10px;display:flex;gap:15px;}
+.network-btn{background-color:transparent;border:none;padding:0;cursor:pointer;}
+.network-btn img{width:40px;height:40px;}
+#download-btn{margin-top:10px;padding:8px 16px;border:none;border-radius:5px;background-color:#ff8000;color:#fff;font-weight:bold;cursor:pointer;}
+#prog{width:80%;height:30px;margin-top:15px;border-radius:5px;overflow:hidden;background: rgba(255,255,255,0.5);}
+#log{margin-top:10px;font-weight:bold;color:#333;}
+#file-link{margin-top:10px;font-weight:bold;color:#0066cc;cursor:pointer;}
+.footer{margin-top:20px;font-size:12px;color:#555;}
+</style>
+</head>
+<body>
+<h1 id="main-title">Media Downloader</h1>
+<input type="text" id="url" placeholder="Vlož URL">
+<div id="network-buttons">
+  <button class="network-btn" data-network="youtube" title="YouTube"><img src="https://upload.wikimedia.org/wikipedia/commons/e/ef/Youtube_logo.png"></button>
+  <button class="network-btn" data-network="facebook" title="Facebook"><img src="https://upload.wikimedia.org/wikipedia/commons/c/cd/Facebook_logo_%28square%29.png"></button>
+  <button class="network-btn" data-network="instagram" title="Instagram"><img src="https://upload.wikimedia.org/wikipedia/commons/a/a5/Instagram_icon.png"></button>
+</div>
+<button id="download-btn">Stiahnuť</button>
+<progress id="prog" value="0" max="100"></progress>
+<div id="log"></div>
+<div id="file-link"></div>
+<div class="footer">© Jozef Števko – v1.0</div>
+
+<script>
+let selectedNetwork = 'youtube';
+const logEl = document.getElementById('log');
+const urlEl = document.getElementById('url');
+const titleEl = document.getElementById('main-title');
+const progEl = document.getElementById('prog');
+const fileLinkEl = document.getElementById('file-link');
+
+function log(msg){ logEl.textContent = msg; }
+
+document.querySelectorAll('.network-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    selectedNetwork = btn.dataset.network;
+    titleEl.textContent = btn.title + ' Downloader';
+  });
+});
+
+document.getElementById('download-btn').addEventListener('click', async ()=>{
+  const url = urlEl.value.trim();
+  fileLinkEl.textContent='';
+  log('Odosielanie požiadavky na server...');
+  progEl.value = 0;
+
+  const evtSource = new EventSource('/progress');
+  evtSource.onmessage = e=>{
+    const data = JSON.parse(e.data);
+    progEl.value = data.percent;
+    log(data.message);
+  };
+
+  try{
+    const resp = await fetch('/download',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({url, network:selectedNetwork})
+    });
+    evtSource.close();
+    if(!resp.ok){
+      const t = await resp.text();
+      log('Server error: '+resp.status+' — '+t);
+      return;
+    }
+    const disposition = resp.headers.get('content-disposition')||'';
+    let filename='download.bin';
+    const m = /filename="(.+?)"/.exec(disposition);
+    if(m) filename = m[1];
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.textContent = filename;
+    fileLinkEl.appendChild(a);
+    log('Sťahovanie dokončené: '+filename);
+  }catch(e){
+    log('Chyba: '+e.message);
+  }
+});
+</script>
+</body>
+</html>
